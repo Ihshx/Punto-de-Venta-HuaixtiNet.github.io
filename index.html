@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Punto de Venta HuaixtiNet</title>
+    <!-- Tailwind CSS para el diseño -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- React y ReactDOM -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <!-- Babel para traducir el código -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <!-- Lucide Icons (Versión UMD para navegador) -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <style>
+        /* Animaciones suaves */
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes slideUp { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+        .animate-fade-in { animation: fadeIn 0.3s ease-out; }
+        .animate-slide-up { animation: slideUp 0.4s ease-out; }
+    </style>
+</head>
+<body class="bg-gray-50 text-gray-800 font-sans">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+        
+        // Iconos usando Lucide global
+        const Wifi = () => <i data-lucide="wifi" className="w-8 h-8 text-yellow-300"></i>;
+        const Clock = ({className}) => <i data-lucide="clock" className={className}></i>;
+        const RotateCcw = ({className}) => <i data-lucide="rotate-ccw" className={className}></i>;
+        const CheckCircle = ({className}) => <i data-lucide="check-circle" className={className}></i>;
+        const History = ({className}) => <i data-lucide="history" className={className}></i>;
+        const Trash2 = ({className}) => <i data-lucide="trash-2" className={className}></i>;
+        const Package = ({className}) => <i data-lucide="package" className={className}></i>;
+        const Save = ({className}) => <i data-lucide="save" className={className}></i>;
+        const X = ({className}) => <i data-lucide="x" className={className}></i>;
+        const AlertTriangle = ({className}) => <i data-lucide="alert-triangle" className={className}></i>;
+        const ArrowRight = ({className}) => <i data-lucide="arrow-right" className={className}></i>;
+        const Lock = ({className}) => <i data-lucide="lock" className={className}></i>;
+        const TrendingUp = ({className}) => <i data-lucide="trending-up" className={className}></i>;
+
+        // Componente Icon Wrapper para asegurar que Lucide renderice los iconos nuevos
+        const Icon = ({ name, className }) => {
+            useEffect(() => {
+                lucide.createIcons();
+            });
+            return <i data-lucide={name} className={className}></i>;
+        };
+
+        function App() {
+            const [currentScreen, setCurrentScreen] = useState('selection');
+            const [selectedPlan, setSelectedPlan] = useState(null);
+            const [pendingPlan, setPendingPlan] = useState(null);
+            const [generatedPin, setGeneratedPin] = useState('');
+            const [passwordInput, setPasswordInput] = useState('');
+            const ADMIN_PASSWORD = "Zavala016*";
+
+            // Datos Iniciales
+            const [salesHistory, setSalesHistory] = useState(() => {
+                const saved = localStorage.getItem('salesHistory');
+                return saved ? JSON.parse(saved) : [];
+            });
+
+            const [totalSales, setTotalSales] = useState(() => {
+                const saved = localStorage.getItem('totalSales');
+                return saved ? Number(saved) : 0;
+            });
+
+            const [inventory, setInventory] = useState(() => {
+                const saved = localStorage.getItem('inventory');
+                return saved ? JSON.parse(saved) : {
+                    '1 Hora': [], '2 Horas': [], '3 Horas': [], '5 Horas': [], '1 Día': []
+                };
+            });
+
+            // Guardar datos
+            useEffect(() => { localStorage.setItem('salesHistory', JSON.stringify(salesHistory)); }, [salesHistory]);
+            useEffect(() => { localStorage.setItem('totalSales', totalSales.toString()); }, [totalSales]);
+            useEffect(() => { localStorage.setItem('inventory', JSON.stringify(inventory)); }, [inventory]);
+            
+            // Efecto para renderizar iconos cada vez que cambia la pantalla
+            useEffect(() => {
+                lucide.createIcons();
+            }, [currentScreen, salesHistory]);
+
+            const plans = [
+                { id: 1, duration: '1 Hora', price: 20, color: 'bg-blue-500', hover: 'hover:bg-blue-600' },
+                { id: 2, duration: '2 Horas', price: 35, color: 'bg-indigo-500', hover: 'hover:bg-indigo-600' },
+                { id: 3, duration: '3 Horas', price: 55, color: 'bg-purple-500', hover: 'hover:bg-purple-600' },
+                { id: 4, duration: '5 Horas', price: 80, color: 'bg-pink-500', hover: 'hover:bg-pink-600' },
+                { id: 5, duration: '1 Día', price: 100, color: 'bg-green-600', hover: 'hover:bg-green-700' },
+            ];
+
+            const getSalesStats = () => {
+                const now = new Date();
+                const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+                
+                const dayOfWeek = now.getDay();
+                const diffToMonday = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
+                const startOfWeek = new Date(now);
+                startOfWeek.setDate(now.getDate() - diffToMonday);
+                startOfWeek.setHours(0, 0, 0, 0);
+                const startOfWeekTime = startOfWeek.getTime();
+
+                const currentDayOfMonth = now.getDate();
+                let startOfQuincenaDate = new Date(now);
+                if (currentDayOfMonth <= 15) {
+                    startOfQuincenaDate.setDate(1);
+                } else {
+                    startOfQuincenaDate.setDate(16);
+                }
+                startOfQuincenaDate.setHours(0, 0, 0, 0);
+                const startOfQuincenaTime = startOfQuincenaDate.getTime();
+
+                const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+
+                let dayTotal = 0, weekTotal = 0, quincenaTotal = 0, monthTotal = 0;
+
+                salesHistory.forEach(sale => {
+                    if (sale.id >= startOfDay) dayTotal += sale.price;
+                    if (sale.id >= startOfWeekTime) weekTotal += sale.price;
+                    if (sale.id >= startOfQuincenaTime) quincenaTotal += sale.price;
+                    if (sale.id >= startOfMonth) monthTotal += sale.price;
+                });
+
+                return { dayTotal, weekTotal, quincenaTotal, monthTotal };
+            };
+
+            const stats = getSalesStats();
+
+            const handleSelectPlan = (plan) => {
+                const availablePins = inventory[plan.duration];
+                if (!availablePins || availablePins.length === 0) {
+                    alert(`¡Ups! No quedan fichas de ${plan.duration}. Por favor carga más en el inventario.`);
+                    return;
+                }
+                setPendingPlan(plan);
+                setCurrentScreen('confirmation');
+            };
+
+            const confirmSale = () => {
+                if (!pendingPlan) return;
+                const availablePins = inventory[pendingPlan.duration];
+                if (!availablePins || availablePins.length === 0) {
+                    alert("Error: El inventario cambió y ya no hay fichas.");
+                    setCurrentScreen('selection');
+                    return;
+                }
+                const pinToSell = availablePins[0];
+                const newInventory = { ...inventory };
+                newInventory[pendingPlan.duration] = availablePins.slice(1);
+                setInventory(newInventory);
+                setSelectedPlan(pendingPlan);
+                setGeneratedPin(pinToSell);
+                setPendingPlan(null);
+                setCurrentScreen('result');
+                const newSale = {
+                    id: Date.now(),
+                    time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                    dateString: new Date().toLocaleDateString(),
+                    plan: pendingPlan.duration,
+                    price: pendingPlan.price,
+                    pin: pinToSell
+                };
+                setSalesHistory([newSale, ...salesHistory]);
+                setTotalSales(prev => prev + pendingPlan.price);
+            };
+
+            const cancelSale = () => { setPendingPlan(null); setCurrentScreen('selection'); };
+            const handleReset = () => { setCurrentScreen('selection'); setSelectedPlan(null); setGeneratedPin(''); };
+            const clearHistory = () => {
+                if(confirm("¿Estás seguro de cerrar caja? Se borrará el historial VISIBLE de hoy.")) {
+                    setSalesHistory([]); setTotalSales(0);
+                }
+            };
+
+            const handleAdminClick = () => { setPasswordInput(''); setCurrentScreen('login'); };
+            const submitLogin = (e) => {
+                e.preventDefault();
+                if (passwordInput === ADMIN_PASSWORD) { setCurrentScreen('admin'); } 
+                else { alert("Contraseña incorrecta. Intenta de nuevo."); setPasswordInput(''); }
+            };
+
+            const [editDuration, setEditDuration] = useState('1 Hora');
+            const [inputText, setInputText] = useState('');
+            const handleAddPins = () => {
+                if (!inputText.trim()) return;
+                const newPins = inputText.split(/[\n, ]+/).filter(pin => pin.trim() !== '');
+                const updatedInventory = { ...inventory };
+                updatedInventory[editDuration] = [...updatedInventory[editDuration], ...newPins];
+                setInventory(updatedInventory);
+                setInputText('');
+                alert(`¡Listo! Se agregaron ${newPins.length} fichas a ${editDuration}.`);
+            };
+
+            return (
+                <div className="min-h-screen bg-gray-50 text-gray-800 font-sans pb-10">
+                    <header className="bg-gradient-to-r from-blue-700 to-blue-500 text-white p-4 shadow-lg sticky top-0 z-10">
+                        <div className="max-w-md mx-auto flex items-center justify-between">
+                            <div className="flex items-center gap-2">
+                                <Icon name="wifi" className="w-8 h-8 text-yellow-300" />
+                                <div>
+                                    <h1 className="text-xl font-bold tracking-tight">HuaixtiNet</h1>
+                                    <p className="text-xs text-blue-100 opacity-90">Internet Veloz</p>
+                                </div>
+                            </div>
+                            <div className="flex gap-2">
+                                <button onClick={handleAdminClick} className="bg-white/20 p-2 rounded-lg hover:bg-white/30 transition-colors">
+                                    <Icon name="lock" className="w-5 h-5 text-white" />
+                                </button>
+                                <div className="text-right bg-white/20 px-3 py-1 rounded-lg min-w-[80px]">
+                                    <p className="text-[10px] uppercase opacity-80">Caja Hoy</p>
+                                    <p className="text-lg font-bold leading-none">${stats.dayTotal}</p>
+                                </div>
+                            </div>
+                        </div>
+                    </header>
+
+                    <main className="max-w-md mx-auto p-4">
+                        {currentScreen === 'selection' && (
+                            <div className="animate-fade-in space-y-4">
+                                <div className="flex items-center justify-between text-gray-600 mb-2">
+                                    <h2 className="font-semibold flex items-center gap-2">
+                                        <Icon name="clock" className="w-5 h-5 text-blue-500" />
+                                        Venta Rápida
+                                    </h2>
+                                    <span className="text-xs bg-blue-100 text-blue-800 px-2 py-1 rounded-full">
+                                        {Object.values(inventory).flat().length} fichas totales
+                                    </span>
+                                </div>
+                                <div className="grid grid-cols-1 gap-3">
+                                    {plans.map((plan) => {
+                                        const stock = inventory[plan.duration]?.length || 0;
+                                        const isOutOfStock = stock === 0;
+                                        return (
+                                            <button key={plan.id} onClick={() => !isOutOfStock && handleSelectPlan(plan)} disabled={isOutOfStock}
+                                                className={`relative overflow-hidden ${isOutOfStock ? 'bg-gray-300 cursor-not-allowed' : plan.color} ${!isOutOfStock && plan.hover} text-white p-4 rounded-2xl shadow-md transition-all transform active:scale-[0.98] flex items-center justify-between group`}>
+                                                <div className="flex items-center gap-4 z-10">
+                                                    <div className={`p-2 rounded-full ${isOutOfStock ? 'bg-gray-400' : 'bg-white/20'}`}>
+                                                        <Icon name="clock" className="w-6 h-6" />
+                                                    </div>
+                                                    <div className="text-left">
+                                                        <span className="block text-xl font-bold">{plan.duration}</span>
+                                                        <span className="text-xs opacity-90 font-medium">{isOutOfStock ? 'AGOTADO' : `Disponibles: ${stock}`}</span>
+                                                    </div>
+                                                </div>
+                                                <div className={`z-10 px-4 py-2 rounded-xl font-bold text-lg shadow-sm ${isOutOfStock ? 'bg-gray-400 text-gray-200' : 'bg-white text-gray-800'}`}>${plan.price}</div>
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                                <div className="mt-8 border-t border-gray-200 pt-6">
+                                    <div className="flex items-center justify-between mb-4">
+                                        <h3 className="text-gray-600 font-semibold flex items-center gap-2 text-sm uppercase tracking-wide">
+                                            <Icon name="history" className="w-4 h-4" /> Ventas Recientes
+                                        </h3>
+                                    </div>
+                                    <div className="space-y-2">
+                                        {salesHistory.filter(s => new Date(s.id).toDateString() === new Date().toDateString()).length === 0 ? (
+                                            <div className="text-center py-8 bg-white rounded-xl border border-dashed border-gray-300">
+                                                <p className="text-gray-400 text-sm italic">Caja abierta y lista ✨</p>
+                                            </div>
+                                        ) : (
+                                            salesHistory.filter(s => new Date(s.id).toDateString() === new Date().toDateString()).slice(0, 5).map((sale) => (
+                                                <div key={sale.id} className="bg-white p-3 rounded-xl shadow-sm border border-gray-100 flex justify-between items-center text-sm animate-fade-in">
+                                                    <div className="flex flex-col"><span className="font-bold text-gray-700">{sale.plan}</span><span className="text-gray-400 font-mono text-[10px]">{sale.time}</span></div>
+                                                    <div className="text-right"><div className="font-mono text-xs bg-gray-100 px-2 py-1 rounded text-gray-600 select-all mb-1">{sale.pin}</div><div className="font-bold text-green-600 text-xs">+${sale.price}</div></div>
+                                                </div>
+                                            ))
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
+                        {currentScreen === 'confirmation' && pendingPlan && (
+                           <div className="animate-fade-in fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+                             <div className="bg-white rounded-3xl shadow-2xl w-full max-w-sm overflow-hidden">
+                                <div className="bg-yellow-50 p-6 text-center border-b border-yellow-100">
+                                  <Icon name="alert-triangle" className="w-12 h-12 text-yellow-500 mx-auto mb-2" />
+                                  <h3 className="text-xl font-bold text-yellow-800">¿Confirmar Venta?</h3>
+                                  <p className="text-yellow-600 text-sm">Por favor verifica los datos</p>
+                                </div>
+                                <div className="p-6 space-y-6">
+                                  <div className="flex justify-between items-center bg-gray-50 p-4 rounded-xl border border-gray-100">
+                                    <div><p className="text-xs text-gray-400 font-bold uppercase">Tiempo</p><p className="text-2xl font-bold text-gray-800">{pendingPlan.duration}</p></div>
+                                    <div className="text-right"><p className="text-xs text-gray-400 font-bold uppercase">Precio</p><p className="text-2xl font-bold text-green-600">${pendingPlan.price}</p></div>
+                                  </div>
+                                  <div className="grid grid-cols-2 gap-4">
+                                    <button onClick={cancelSale} className="py-4 rounded-xl font-bold text-gray-500 hover:bg-gray-100 transition-colors border border-gray-200">Cancelar</button>
+                                    <button onClick={confirmSale} className="py-4 rounded-xl font-bold text-white bg-green-600 hover:bg-green-700 transition-colors shadow-lg shadow-green-200 flex items-center justify-center gap-2">Vender <Icon name="arrow-right" className="w-5 h-5" /></button>
+                                  </div>
+                                </div>
+                             </div>
+                           </div>
+                        )}
+
+                        {currentScreen === 'result' && (
+                          <div className="animate-slide-up bg-white rounded-3xl shadow-xl border border-gray-100 overflow-hidden mt-4">
+                            <div className="bg-green-500 text-white p-6 text-center">
+                              <Icon name="check-circle" className="w-16 h-16 mx-auto mb-2 animate-bounce" />
+                              <h2 className="text-3xl font-bold">¡Vendido!</h2>
+                              <p className="opacity-90 font-medium text-lg mt-1">{selectedPlan.duration}</p>
+                            </div>
+                            <div className="p-8 text-center space-y-6">
+                              <div>
+                                <p className="text-gray-500 text-xs font-bold uppercase tracking-widest mb-3">PIN para el Cliente</p>
+                                <div className="bg-gray-50 p-6 rounded-2xl border-4 border-dashed border-green-200 relative">
+                                   <span className="text-5xl font-mono font-black text-gray-800 tracking-wider break-all leading-tight">{generatedPin}</span>
+                                </div>
+                                <p className="text-sm text-green-600 mt-4 font-medium flex justify-center items-center gap-1">Cobrar: <span className="text-xl font-bold">${selectedPlan.price}</span></p>
+                              </div>
+                              <button onClick={handleReset} className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-4 rounded-xl shadow-lg flex items-center justify-center gap-2 transition-all hover:scale-[1.02]"><Icon name="rotate-ccw" className="w-5 h-5" /> Siguiente Cliente</button>
+                            </div>
+                          </div>
+                        )}
+
+                        {currentScreen === 'login' && (
+                           <div className="animate-fade-in fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+                             <div className="bg-white rounded-3xl shadow-2xl w-full max-w-sm overflow-hidden p-6 text-center">
+                                <div className="mb-4 bg-blue-100 w-16 h-16 rounded-full flex items-center justify-center mx-auto"><Icon name="lock" className="w-8 h-8 text-blue-600" /></div>
+                                <h3 className="text-xl font-bold text-gray-800 mb-2">Acceso Administrativo</h3>
+                                <p className="text-gray-500 text-sm mb-6">Ingresa la contraseña para cargar fichas.</p>
+                                <form onSubmit={submitLogin} className="space-y-4">
+                                  <input type="password" value={passwordInput} onChange={(e) => setPasswordInput(e.target.value)} placeholder="Contraseña" className="w-full p-3 border border-gray-300 rounded-xl text-center text-lg focus:ring-2 focus:ring-blue-500 outline-none" autoFocus />
+                                  <div className="grid grid-cols-2 gap-3">
+                                     <button type="button" onClick={() => setCurrentScreen('selection')} className="py-3 rounded-xl font-bold text-gray-500 hover:bg-gray-100 border border-gray-200">Cancelar</button>
+                                     <button type="submit" className="py-3 rounded-xl font-bold text-white bg-blue-600 hover:bg-blue-700 shadow-md">Entrar</button>
+                                  </div>
+                                </form>
+                             </div>
+                           </div>
+                        )}
+
+                        {currentScreen === 'admin' && (
+                          <div className="animate-fade-in bg-white rounded-2xl shadow-lg border border-gray-200 p-6 space-y-8">
+                            <div className="flex justify-between items-center pb-4 border-b">
+                              <h2 className="text-xl font-bold text-gray-800 flex items-center gap-2"><Icon name="lock" className="w-5 h-5 text-blue-600" /> Administración</h2>
+                              <button onClick={() => setCurrentScreen('selection')} className="text-gray-400 hover:text-gray-600"><Icon name="x" className="w-6 h-6" /></button>
+                            </div>
+                            <div className="space-y-4">
+                              <h3 className="text-sm font-bold text-gray-500 uppercase flex items-center gap-2"><Icon name="trending-up" className="w-4 h-4" /> Reporte de Ingresos</h3>
+                              <div className="grid grid-cols-2 gap-3">
+                                <div className="bg-green-50 p-3 rounded-xl border border-green-100 text-center"><p className="text-xs text-green-600 font-bold uppercase mb-1">Hoy</p><p className="text-lg font-bold text-gray-800">${stats.dayTotal}</p></div>
+                                <div className="bg-blue-50 p-3 rounded-xl border border-blue-100 text-center"><p className="text-xs text-blue-600 font-bold uppercase mb-1">Semana</p><p className="text-lg font-bold text-gray-800">${stats.weekTotal}</p></div>
+                                <div className="bg-orange-50 p-3 rounded-xl border border-orange-100 text-center"><p className="text-xs text-orange-600 font-bold uppercase mb-1">Quincena</p><p className="text-lg font-bold text-gray-800">${stats.quincenaTotal}</p></div>
+                                <div className="bg-purple-50 p-3 rounded-xl border border-purple-100 text-center"><p className="text-xs text-purple-600 font-bold uppercase mb-1">Mes</p><p className="text-lg font-bold text-gray-800">${stats.monthTotal}</p></div>
+                              </div>
+                            </div>
+                            <div className="space-y-4 pt-4 border-t">
+                              <h3 className="text-sm font-bold text-gray-500 uppercase flex items-center gap-2"><Icon name="package" className="w-4 h-4" /> Cargar Inventario</h3>
+                              <div>
+                                <label className="block text-sm font-medium text-gray-700 mb-2">Selecciona duración:</label>
+                                <div className="flex flex-wrap gap-2">
+                                  {plans.map(p => (
+                                    <button key={p.duration} onClick={() => setEditDuration(p.duration)} className={`px-3 py-1 rounded-full text-xs font-bold transition-colors border ${editDuration === p.duration ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-600 border-gray-300 hover:border-blue-400'}`}>{p.duration}</button>
+                                  ))}
+                                </div>
+                              </div>
+                              <div>
+                                <textarea value={inputText} onChange={(e) => setInputText(e.target.value)} placeholder={`Pega los PINs aquí para ${editDuration}...\n(Uno por línea)`} className="w-full h-32 p-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 font-mono text-sm"></textarea>
+                                <button onClick={handleAddPins} className="w-full mt-2 bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-xl shadow transition-colors flex justify-center items-center gap-2"><Icon name="save" className="w-4 h-4" /> Guardar en {editDuration}</button>
+                              </div>
+                            </div>
+                            <div className="pt-4 border-t border-gray-100">
+                                <h3 className="text-sm font-bold text-gray-500 mb-3 uppercase">Inventario Actual</h3>
+                                <div className="space-y-2 max-h-40 overflow-y-auto">
+                                  {Object.entries(inventory).map(([key, list]) => (
+                                    <div key={key} className="flex justify-between text-sm items-center bg-gray-50 p-2 rounded">
+                                      <span className="text-gray-700">{key}</span>
+                                      <span className={`font-mono font-bold px-2 py-0.5 rounded text-xs ${list.length === 0 ? 'bg-red-100 text-red-600' : 'bg-green-100 text-green-700'}`}>{list.length} disp.</span>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                          </div>
+                        )}
+                    </main>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
